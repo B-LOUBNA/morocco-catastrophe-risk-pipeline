@@ -1,0 +1,34 @@
+# --- Secrets & config locale (JAMAIS commit) ---
+.env
+*.env
+!.env.example
+*.tfvars
+!*.tfvars.example
+*credentials*.json
+*service-account*.json
+*-key.json
+
+# --- Terraform ---
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfplan
+
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# --- dbt ---
+transformation/dbt/target/
+transformation/dbt/dbt_packages/
+transformation/dbt/logs/
+.user.yml
+
+# --- Divers ---
+.vscode/
+.DS_Store
+*.log
