@@ -3,6 +3,10 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from google.cloud import storage as gcs
+
+from config import load_config
+
 LOCAL_LANDING_DIR = Path(__file__).resolve().parents[2] / "data" / "landing"
 
 
@@ -28,3 +32,16 @@ def write_local(records: list[dict], object_path: str) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(to_ndjson(records), encoding="utf-8")
     return target
+
+def landing_bucket_name() -> str:
+    """Landing bucket name, built from config exactly like in Terraform."""
+    cfg = load_config()
+    return f"{cfg['gcp']['project_id']}-{cfg['storage']['landing_bucket_suffix']}"
+
+
+def write_gcs(records: list[dict], object_path: str) -> str:
+    """Upload records as one NDJSON object to the landing bucket and return its gs:// URI."""
+    client = gcs.Client(project=load_config()["gcp"]["project_id"])
+    blob = client.bucket(landing_bucket_name()).blob(object_path)
+    blob.upload_from_string(to_ndjson(records), content_type="application/x-ndjson")
+    return f"gs://{landing_bucket_name()}/{object_path}"

@@ -5,7 +5,12 @@ from datetime import UTC, datetime
 import requests
 
 from config import load_config
-from storage import build_object_path, write_local
+from loader import load_day
+from storage import build_object_path, write_gcs, write_local
+
+DATASET = "seismic"
+SOURCE = "usgs"
+RAW_TABLE = "usgs_events"
 
 USGS_MAX_EVENTS = 20000  # hard limit of events returned per USGS query
 
@@ -69,11 +74,17 @@ def to_records(payload: dict, ingested_at: datetime) -> list[dict]:
         for feature in payload["features"]
     ]
 
-def run(updated_after: str | None = None, run_ts: datetime | None = None) -> dict:
-    """Collect USGS events and write one raw run file.
+def run(
+    updated_after: str | None = None,
+    run_ts: datetime | None = None,
+    target: str = "gcs",
+) -> dict:
+    """Collect USGS events, land one raw run file, then load the day into BigQuery.
 
     - updated_after=None   -> full backfill since `backfill_start`
     - updated_after=<ISO>  -> incremental: only events created/revised since then
+    - target="gcs"         -> write to the landing bucket + load into raw table
+    - target="local"       -> write under data/landing/ only (offline dev)
     """
     run_ts = run_ts or datetime.now(UTC)
     start = load_config()["sources"]["usgs"]["backfill_start"]
@@ -81,13 +92,21 @@ def run(updated_after: str | None = None, run_ts: datetime | None = None) -> dic
     payload = fetch_events(build_params(start, updated_after=updated_after))
     records = to_records(payload, run_ts)
 
-    path = None
-    if records:  # no new/revised events -> no empty file
-        path = write_local(records, build_object_path("seismic", "usgs", run_ts))
-
-    return {
-        "source": "usgs",
+    summary = {
+        "source": SOURCE,
         "mode": "incremental" if updated_after else "backfill",
         "events": len(records),
-        "path": str(path) if path else None,
+        "file": None,
+        "partition_rows": 0,
     }
+    if not records:  # nothing new or revised: no file, no load
+        return summary
+
+    object_path = build_object_path(DATASET, SOURCE, run_ts)
+    if target == "local":
+        summary["file"] = str(write_local(records, object_path))
+        return summary
+
+    summary["file"] = write_gcs(records, object_path)
+    summary["partition_rows"] = load_day(DATASET, SOURCE, RAW_TABLE, run_ts.date())
+    return summary
