@@ -1,5 +1,5 @@
 gcp:
-  project_id: "A_REMPLIR"
+  project_id: "morocco-catastrophe-risk"
   region: "europe-west9"
   bq_location: "europe-west9"
 
