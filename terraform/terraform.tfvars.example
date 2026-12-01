@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars and set the tag of the image built by Cloud Build
+# (git short SHA, see collect/cloudbuild.yaml).
+ingestion_image_tag = "<git-short-sha>"

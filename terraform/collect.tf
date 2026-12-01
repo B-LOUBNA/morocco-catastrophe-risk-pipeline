@@ -74,3 +74,67 @@ resource "google_project_iam_member" "build" {
   role    = each.value
   member  = "serviceAccount:${google_service_account.build.email}"
 }
+
+# Runtime identity of the ingestion service (least privilege, scoped to its own resources)
+resource "google_service_account" "collector" {
+  account_id   = "${local.prefix}-collector"
+  display_name = "Ingestion service runtime (Cloud Run)"
+}
+
+# Write run files and let BigQuery load jobs read them - on the landing bucket only
+resource "google_storage_bucket_iam_member" "collector" {
+  for_each = toset(["roles/storage.objectCreator", "roles/storage.objectViewer"])
+
+  bucket = google_storage_bucket.landing.name
+  role   = each.value
+  member = "serviceAccount:${google_service_account.collector.email}"
+}
+
+# Write into raw tables - on the raw dataset only
+resource "google_bigquery_dataset_iam_member" "collector" {
+  dataset_id = google_bigquery_dataset.raw.dataset_id
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${google_service_account.collector.email}"
+}
+
+# Run BigQuery load jobs (jobs are a project-level permission)
+resource "google_project_iam_member" "collector_jobs" {
+  project = local.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.collector.email}"
+}
+
+# Ingestion service: private Cloud Run service, called by Airflow with an ID token
+resource "google_cloud_run_v2_service" "collector" {
+  name                = "${local.prefix}-collector"
+  location            = local.region
+  deletion_protection = false # lab setting
+  labels              = local.labels
+
+  template {
+    service_account                  = google_service_account.collector.email
+    timeout                          = "600s"
+    max_instance_request_concurrency = 1
+
+    scaling {
+      max_instance_count = 1
+    }
+
+    containers {
+      image = "${local.region}-docker.pkg.dev/${local.project_id}/${google_artifact_registry_repository.ingestion.repository_id}/collector:${var.ingestion_image_tag}"
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    google_storage_bucket_iam_member.collector,
+    google_bigquery_dataset_iam_member.collector,
+    google_project_iam_member.collector_jobs,
+  ]
+}
