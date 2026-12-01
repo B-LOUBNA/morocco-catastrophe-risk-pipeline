@@ -56,6 +56,43 @@ bigquery:
           type: JSON
           mode: REQUIRED
           description: "Raw GeoJSON feature as returned by the API"
+    open_meteo_daily:
+      description: "Open-Meteo daily weather per region point: one row per point per day per run."
+      partition_field: ingested_at
+      schema:
+        - name: point_code
+          type: STRING
+          mode: REQUIRED
+          description: "Region point code from pipeline.yaml (e.g. marrakech_safi)"
+        - name: obs_date
+          type: DATE
+          mode: REQUIRED
+          description: "Observed day (local time, Africa/Casablanca)"
+        - name: precipitation_sum
+          type: FLOAT64
+          mode: NULLABLE
+          description: "Daily precipitation (mm)"
+        - name: temperature_2m_max
+          type: FLOAT64
+          mode: NULLABLE
+          description: "Daily max temperature at 2 m (°C)"
+        - name: et0_fao_evapotranspiration
+          type: FLOAT64
+          mode: NULLABLE
+          description: "Daily reference evapotranspiration ET0 (mm)"
+        - name: grid_latitude
+          type: FLOAT64
+          mode: NULLABLE
+          description: "Latitude of the model grid cell actually used by Open-Meteo"
+        - name: grid_longitude
+          type: FLOAT64
+          mode: NULLABLE
+          description: "Longitude of the model grid cell actually used by Open-Meteo"
+        - name: ingested_at
+          type: TIMESTAMP
+          mode: REQUIRED
+          description: "UTC time of the ingestion run (partitioning column)"
+
 
 sources:
   bbox:
@@ -72,3 +109,27 @@ sources:
     min_magnitude: 2.5
     backfill_start: "2000-01-01"
     max_events: 20000
+  open_meteo:
+    archive_url: "https://archive-api.open-meteo.com/v1/archive"
+    daily_variables:
+      - precipitation_sum
+      - temperature_2m_max
+      - et0_fao_evapotranspiration
+    timezone: "Africa/Casablanca"
+    backfill_start: "2010-01-01"
+    incremental_lookback_days: 10
+    pause_seconds: 20
+    # One representative point per region (regional capital)
+    points:
+      - {code: tanger_tetouan_al_hoceima, name: "Tanger-Tétouan-Al Hoceïma", lat: 35.7595, lon: -5.8340}
+      - {code: oriental, name: "L'Oriental", lat: 34.6814, lon: -1.9086}
+      - {code: fes_meknes, name: "Fès-Meknès", lat: 34.0331, lon: -5.0003}
+      - {code: rabat_sale_kenitra, name: "Rabat-Salé-Kénitra", lat: 34.0209, lon: -6.8416}
+      - {code: beni_mellal_khenifra, name: "Béni Mellal-Khénifra", lat: 32.3373, lon: -6.3498}
+      - {code: casablanca_settat, name: "Casablanca-Settat", lat: 33.5731, lon: -7.5898}
+      - {code: marrakech_safi, name: "Marrakech-Safi", lat: 31.6295, lon: -7.9811}
+      - {code: draa_tafilalet, name: "Drâa-Tafilalet", lat: 31.9314, lon: -4.4244}
+      - {code: souss_massa, name: "Souss-Massa", lat: 30.4278, lon: -9.5981}
+      - {code: guelmim_oued_noun, name: "Guelmim-Oued Noun", lat: 28.9870, lon: -10.0574}
+      - {code: laayoune_sakia_el_hamra, name: "Laâyoune-Sakia El Hamra", lat: 27.1536, lon: -13.2033}
+      - {code: dakhla_oued_ed_dahab, name: "Dakhla-Oued Ed-Dahab", lat: 23.6848, lon: -15.9580}

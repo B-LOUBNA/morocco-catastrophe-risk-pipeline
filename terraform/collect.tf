@@ -131,7 +131,10 @@ resource "google_cloud_run_v2_service" "collector" {
       }
     }
   }
-
+  lifecycle {
+    # Service-level scaling is filled with defaults by the API: ignore that perpetual drift.
+    ignore_changes = [scaling]
+  }
   depends_on = [
     google_storage_bucket_iam_member.collector,
     google_bigquery_dataset_iam_member.collector,

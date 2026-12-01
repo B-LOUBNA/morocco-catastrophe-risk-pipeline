@@ -2,9 +2,10 @@
 import functions_framework
 
 import emsc
+import open_meteo
 import usgs
 
-COLLECTORS = {"usgs": usgs.run, "emsc": emsc.run}
+COLLECTORS = {"usgs": usgs.run, "emsc": emsc.run, "open_meteo": open_meteo.run}
 
 
 @functions_framework.http

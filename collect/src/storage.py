@@ -7,6 +7,9 @@ from google.cloud import storage as gcs
 
 from config import load_config
 
+UPLOAD_CHUNK_SIZE = 5 * 1024 * 1024  # 5 MiB: resumable upload in chunks
+UPLOAD_TIMEOUT_SECONDS = 300
+
 LOCAL_LANDING_DIR = Path(__file__).resolve().parents[2] / "data" / "landing"
 
 
@@ -40,8 +43,17 @@ def landing_bucket_name() -> str:
 
 
 def write_gcs(records: list[dict], object_path: str) -> str:
-    """Upload records as one NDJSON object to the landing bucket and return its gs:// URI."""
+    """Upload records as one NDJSON object to the landing bucket and return its gs:// URI.
+
+    Large files are sent as a resumable upload in 5 MiB chunks, so a slow
+    connection retries one chunk instead of timing out on the whole file.
+    """
     client = gcs.Client(project=load_config()["gcp"]["project_id"])
     blob = client.bucket(landing_bucket_name()).blob(object_path)
-    blob.upload_from_string(to_ndjson(records), content_type="application/x-ndjson")
+    blob.chunk_size = UPLOAD_CHUNK_SIZE
+    blob.upload_from_string(
+        to_ndjson(records),
+        content_type="application/x-ndjson",
+        timeout=UPLOAD_TIMEOUT_SECONDS,
+    )
     return f"gs://{landing_bucket_name()}/{object_path}"
