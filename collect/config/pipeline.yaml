@@ -1,0 +1,20 @@
+gcp:
+  project_id: "A_REMPLIR"
+  region: "europe-west9"
+  bq_location: "europe-west9"
+
+naming:
+  prefix: "mcr"
+
+storage:
+  landing_bucket_suffix: "landing"
+
+bigquery:
+  datasets:
+    raw: "raw"
+    curated: "curated"
+    snapshots: "snapshots"
+    marts: "marts"
+  raw_tables:
+    seismic_events: "seismic_events"
+    climate_daily: "climate_daily"
