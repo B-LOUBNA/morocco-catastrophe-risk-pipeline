@@ -45,3 +45,32 @@ resource "google_bigquery_table" "raw" {
   # Lab setting: allows `terraform destroy`. In production: true.
   deletion_protection = false
 }
+
+# Docker repository for the ingestion service images
+resource "google_artifact_registry_repository" "ingestion" {
+  repository_id = "${local.prefix}-ingestion"
+  location      = local.region
+  format        = "DOCKER"
+  description   = "Docker images of the ingestion service (Cloud Run)."
+  labels        = local.labels
+
+  depends_on = [google_project_service.apis]
+}
+
+# Dedicated identity for Cloud Build (builds and pushes the ingestion image)
+resource "google_service_account" "build" {
+  account_id   = "${local.prefix}-build"
+  display_name = "Cloud Build - ingestion image"
+}
+
+resource "google_project_iam_member" "build" {
+  for_each = toset([
+    "roles/artifactregistry.writer", # push the image to Artifact Registry
+    "roles/logging.logWriter",       # write build logs to Cloud Logging
+    "roles/storage.objectViewer",    # read the uploaded source archive
+  ])
+
+  project = local.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.build.email}"
+}
