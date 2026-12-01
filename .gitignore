@@ -32,3 +32,4 @@ transformation/dbt/logs/
 .vscode/
 .DS_Store
 *.log
+data/

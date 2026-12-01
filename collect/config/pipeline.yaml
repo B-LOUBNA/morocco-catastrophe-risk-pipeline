@@ -18,3 +18,14 @@ bigquery:
   raw_tables:
     seismic_events: "seismic_events"
     climate_daily: "climate_daily"
+
+sources:
+  bbox:
+    min_lat: 20.5
+    max_lat: 36.0
+    min_lon: -17.5
+    max_lon: -0.9
+  usgs:
+    base_url: "https://earthquake.usgs.gov/fdsnws/event/1/query"
+    min_magnitude: 2.5
+    backfill_start: "2000-01-01"
