@@ -36,6 +36,26 @@ bigquery:
           type: JSON
           mode: REQUIRED
           description: "Raw GeoJSON feature as returned by the API"
+    emsc_events:
+      description: "EMSC earthquakes: one row per event per run, GeoJSON feature kept as-is in payload."
+      partition_field: ingested_at
+      schema:
+        - name: event_id
+          type: STRING
+          mode: REQUIRED
+          description: "EMSC event id, e.g. 20230908_0000250"
+        - name: last_update
+          type: STRING
+          mode: REQUIRED
+          description: "Last revision time at EMSC, as returned by the API (parsed in dbt)"
+        - name: ingested_at
+          type: TIMESTAMP
+          mode: REQUIRED
+          description: "UTC time of the ingestion run (partitioning column)"
+        - name: payload
+          type: JSON
+          mode: REQUIRED
+          description: "Raw GeoJSON feature as returned by the API"
 
 sources:
   bbox:
@@ -47,3 +67,8 @@ sources:
     base_url: "https://earthquake.usgs.gov/fdsnws/event/1/query"
     min_magnitude: 2.5
     backfill_start: "2000-01-01"
+  emsc:
+    base_url: "https://www.seismicportal.eu/fdsnws/event/1/query"
+    min_magnitude: 2.5
+    backfill_start: "2000-01-01"
+    max_events: 20000

@@ -1,9 +1,10 @@
 """HTTP entrypoint of the ingestion service (Cloud Run), called by Airflow."""
 import functions_framework
 
+import emsc
 import usgs
 
-COLLECTORS = {"usgs": usgs.run}
+COLLECTORS = {"usgs": usgs.run, "emsc": emsc.run}
 
 
 @functions_framework.http
