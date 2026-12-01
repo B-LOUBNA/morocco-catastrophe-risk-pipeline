@@ -16,8 +16,26 @@ bigquery:
     snapshots: "snapshots"
     marts: "marts"
   raw_tables:
-    seismic_events: "seismic_events"
-    climate_daily: "climate_daily"
+    usgs_events:
+      description: "USGS earthquakes: one row per event per run, GeoJSON feature kept as-is in payload."
+      partition_field: ingested_at
+      schema:
+        - name: event_id
+          type: STRING
+          mode: REQUIRED
+          description: "USGS event id, e.g. us7000kufc"
+        - name: updated_ms
+          type: INT64
+          mode: REQUIRED
+          description: "Last revision time at USGS (epoch milliseconds)"
+        - name: ingested_at
+          type: TIMESTAMP
+          mode: REQUIRED
+          description: "UTC time of the ingestion run (partitioning column)"
+        - name: payload
+          type: JSON
+          mode: REQUIRED
+          description: "Raw GeoJSON feature as returned by the API"
 
 sources:
   bbox:

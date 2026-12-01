@@ -7,4 +7,9 @@ locals {
   region      = local.cfg.gcp.region
   bq_location = local.cfg.gcp.bq_location
   prefix      = local.cfg.naming.prefix
+
+   labels = {
+    project    = "morocco-catastrophe-risk"
+    managed_by = "terraform"
+  }
 }
