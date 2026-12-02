@@ -1,0 +1,2 @@
+# dbt runs in its own venv (also in Composer). Same version as the DAG.
+dbt-bigquery==1.9.0

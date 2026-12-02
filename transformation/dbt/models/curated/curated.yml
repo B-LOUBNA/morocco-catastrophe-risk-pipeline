@@ -31,3 +31,13 @@ models:
         tests: [not_null]
       - name: obs_date
         tests: [not_null]
+
+  - name: int_seismic_events_reconciled
+    description: "One row per physical earthquake (USGS/EMSC matched on 60 s / 50 km)."
+    columns:
+      - name: event_key
+        tests: [unique, not_null]
+      - name: source_coverage
+        tests:
+          - accepted_values:
+              values: ["both", "emsc_only", "usgs_only"]

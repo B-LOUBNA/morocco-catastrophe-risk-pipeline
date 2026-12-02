@@ -2,7 +2,7 @@
 
 # 🌸 Morocco Catastrophe Risk Pipeline 🌸
 
-### *Turning public earthquake & weather data into natural-catastrophe risk indicators for the Moroccan insurance market*
+### *Earthquake & drought risk indicators for the Moroccan insurance market*
 
 <br/>
 
@@ -16,18 +16,19 @@
 <br/>
 ![Python](https://img.shields.io/badge/Python-3.11-f48fb1?style=flat-square&logo=python&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-21_passed-f8bbd0?style=flat-square&logo=pytest&logoColor=white)
-![dbt tests](https://img.shields.io/badge/dbt_build-43%2F43_PASS-ec407a?style=flat-square)
+![dbt tests](https://img.shields.io/badge/dbt_build-all_PASS-ec407a?style=flat-square)
 ![ruff](https://img.shields.io/badge/lint-ruff-ce93d8?style=flat-square)
+![CI](https://github.com/B-LOUBNA/morocco-catastrophe-risk-pipeline/actions/workflows/ci.yml/badge.svg)
 
 <br/>
 
-**🏠 EVCAT regime (law 110-14) · 🌍 Seismic exposure · 🌾 Agricultural drought · 📍 12 Moroccan regions**
+**🏠 EVCAT (law 110-14) · 🌍 Seismic exposure · 🌾 Drought · 📍 12 regions**
 
 <br/>
 
 <img src="docs/screenshots/dag_green_run.png" alt="Green DAG run" width="90%"/>
 
-<sub>✨ <i>The whole pipeline running end-to-end on Cloud Composer: 3 collectors in parallel, then dbt freshness → snapshot → build.</i></sub>
+<sub>✨ <i>End-to-end run on Cloud Composer: 3 collectors in parallel, then dbt freshness → snapshot → build.</i></sub>
 
 </div>
 
@@ -39,30 +40,29 @@
 
 | | | |
 |---|---|---|
-| 💡 [Why this project](#-why-this-project) | 🏗️ [Architecture](#%EF%B8%8F-architecture) | 🧁 [Data model](#-data-model) |
-| 💬 [Business questions](#-business-questions) | ✨ [Engineering choices](#-engineering-choices) | 📸 [Gallery](#-gallery) |
-| 🚀 [Deploy & run](#-deploy--run) | 🔐 [Security & cost](#-security--cost) | 🌷 [Honest limitations](#-honest-limitations) |
+| 💡 [Context](#-context) | 🏗️ [Architecture](#%EF%B8%8F-architecture) | 🧁 [Data model](#-data-model) |
+| 💬 [Business questions](#-business-questions) | ✨ [Design choices](#-design-choices) | 📸 [Gallery](#-gallery) |
+| 🚀 [Deploy & run](#-deploy--run) | 🔐 [Security & cost](#-security--cost) | 🌷 [Limitations](#-limitations) |
 
 ---
 
-## 💡 Why this project
+## 💡 Context
 
-Since 2019, Moroccan insurers cover catastrophic events under the **EVCAT** regime (law 110-14),
-and the **FSEC** fund covers the uninsured. The **Al Haouz earthquake** (September 2023, M6.8) and
-the recent **droughts** made two questions very concrete for an insurer:
+Since 2019, insurers cover natural catastrophes under **EVCAT** (law 110-14). The **FSEC** fund covers the uninsured.
+After **Al Haouz** (Sept. 2023, M6.8) and several years of drought, two questions matter:
 
-> 🌍 *Where is the seismic exposure?*
-> 🌾 *How often would a drought cover be triggered?*
+> 🌍 Where is the seismic exposure?
+> 🌾 How often would a drought cover trigger?
 
-### 🌐 Data sources
+### 🌐 Sources
 
-| | Source | What | Why it's a great fit |
+| | Source | Data | Why |
 |---|---|---|---|
-| 🌋 | [**USGS** FDSN Event API](https://earthquake.usgs.gov/fdsnws/event/1/) | Earthquakes (GeoJSON) | Free & stable, and it **revises events** (`automatic` → `reviewed`, magnitude corrections): a real **SCD2** use case. Native incremental with `updatedafter`. |
-| 🇪🇺 | [**EMSC** SeismicPortal](https://www.seismicportal.eu/fdsnws/event/1/) | Earthquakes (GeoJSON) | Much better coverage of the Maghreb: **3.4×** more events than USGS in the area |
-| ☁️ | [**Open-Meteo** Archive API](https://open-meteo.com/en/docs/historical-weather-api) | Daily rain, max temperature, evapotranspiration | Drought signal per region: **water balance = rain − ET0** |
+| 🌋 | [**USGS** FDSN API](https://earthquake.usgs.gov/fdsnws/event/1/) | Earthquakes | Stable. Events get **revised** (status, magnitude), which makes SCD2 meaningful. `updatedafter` for incremental. |
+| 🇪🇺 | [**EMSC** SeismicPortal](https://www.seismicportal.eu/fdsnws/event/1/) | Earthquakes | Better Maghreb coverage: **3.4×** more events than USGS. |
+| ☁️ | [**Open-Meteo** Archive](https://open-meteo.com/en/docs/historical-weather-api) | Daily rain, temp, ET0 | Drought signal: water balance = rain − ET0. |
 
-<sub>✨ All sources are public APIs: legal and polite to collect (no scraping), and they change over time.</sub>
+<sub>✨ Public APIs only, no scraping. All three change over time.</sub>
 
 ---
 
@@ -98,25 +98,25 @@ flowchart LR
 
 ## 🧁 Data model
 
-### 🥚 Raw: what the APIs said, untouched
+### 🥚 Raw
 
-`raw.usgs_events` and `raw.emsc_events` keep the GeoJSON feature as-is in a `JSON` column (**schema-on-read**),
-while `raw.open_meteo_daily` has typed columns (the collector pivots Open-Meteo's columnar answer).
-They hold one row per record per run, partitioned by `ingested_at`.
+- USGS and EMSC: GeoJSON feature stored as-is in a `JSON` column (schema-on-read).
+- Open-Meteo: typed columns. The collector pivots the API's columnar answer.
+- One row per record **per run**. Partitioned by `ingested_at`.
 
-### 🧹 Curated: clean, typed, deduplicated
+### 🧹 Curated
 
-- The **latest version** per key (`row_number()` dedup), typed columns, and **range guards** (magnitude 0–10, rain ≥ 0, temperature −30…60 °C).
-- `int_seismic_events_reconciled` merges USGS and EMSC: two events are the **same physical earthquake** when they are **≤ 60 s and ≤ 50 km** apart.
+- Latest version per key (`row_number()`), typed columns, range guards.
+- `int_seismic_events_reconciled`: USGS and EMSC events are the same quake if **≤ 60 s and ≤ 50 km** apart.
 
 <div align="center">
 
-| ✨ Source coverage | Earthquakes |
+| ✨ Coverage | Earthquakes |
 |:---|---:|
 | 🇪🇺 EMSC only | 5,200 |
-| ✨ **Both sources** | **1,531** · *77 % of USGS events confirmed by EMSC* |
+| ✨ **Both** | **1,531** · *77 % of USGS confirmed by EMSC* |
 | 🌋 USGS only | 465 |
-| ✨ **Total** | **7,196 physical earthquakes** *(from 8,727 raw events)* |
+| **Total** | **7,196** *(from 8,727 raw events)* |
 
 </div>
 
@@ -132,38 +132,33 @@ erDiagram
   FCT_CLIMATE_MONTHLY }o--|| DIM_REGION : "region_key"
 ```
 
-| Table | 🎯 Grain | Notes |
-|---|---|---|
-| `fct_seismic_event` | one physical earthquake within 200 km of a regional capital | magnitude, depth, source coverage, distance to capital |
-| `fct_climate_monthly` | one region × one month | rain, ET0, water balance, ratio to normal, `is_drought_month` |
-| `dim_region` | 12 Moroccan regions (dbt seed) | represented by their regional capital |
-| `dim_date` | one day | calendar + **agricultural campaign (Sept → Aug)** + wet season |
-| `dim_magnitude_class` | one severity class | minor · light · moderate · strong · major |
+| Table | 🎯 Grain |
+|---|---|
+| `fct_seismic_event` | 1 earthquake within 200 km of a regional capital |
+| `fct_climate_monthly` | 1 region × 1 month (rain, ET0, water balance, drought flag) |
+| `dim_region` | 1 region (seed, 12 rows) |
+| `dim_date` | 1 day, with agricultural campaign (Sept → Aug) and wet season |
+| `dim_magnitude_class` | 1 class: minor → major |
 
-### 🕰️ SCD2 history
+### 🕰️ SCD2
 
-`snapshots.snap_usgs_events` uses the `timestamp` strategy on the USGS `updated` field.
-💡 *Example: the Al Haouz event `us7000kufc` was still being revised by USGS in **February 2026**, 2.5 years after the quake.*
+`snap_usgs_events`, `timestamp` strategy on USGS `updated`.
+Al Haouz (`us7000kufc`) was still revised by USGS in **Feb. 2026**.
 
-### 📊 Volumes (BigQuery, after the first full run)
+### 📊 Volumes after the first full run
 
 <div align="center">
 
-| Dataset | Table | Rows |
+| Layer | Table | Rows |
 |:---|:---|---:|
-| 🥚 raw | `usgs_events` | 5,995 |
-| 🥚 raw | `emsc_events` | 6,750 |
-| 🥚 raw | `open_meteo_daily` | 74,544 |
-| 🧹 curated | `stg_usgs_events` | 1,996 |
-| 🧹 curated | `stg_emsc_events` | 6,731 |
-| 🧹 curated | `stg_open_meteo_daily` | 74,160 |
+| 🥚 raw | `usgs_events` · `emsc_events` · `open_meteo_daily` | 5,995 · 6,750 · 74,544 |
+| 🧹 curated | `stg_usgs_events` · `stg_emsc_events` · `stg_open_meteo_daily` | 1,996 · 6,731 · 74,160 |
 | 🧹 curated | `int_seismic_events_reconciled` | 7,196 |
 | 🕰️ snapshots | `snap_usgs_events` | 1,996 |
-| ⭐ marts | `fct_seismic_event` | 5,990 |
-| ⭐ marts | `fct_climate_monthly` | 2,448 |
+| ⭐ marts | `fct_seismic_event` · `fct_climate_monthly` | 5,990 · 2,448 |
 | ⭐ marts | `dim_date` · `dim_region` · `dim_magnitude_class` | 10,198 · 12 · 5 |
 
-<sub>Raw holds more rows than curated on purpose: every run is kept, and dbt keeps the latest version.</sub>
+<sub>Raw > curated on purpose: every run is kept, dbt keeps the latest version.</sub>
 
 </div>
 
@@ -171,68 +166,67 @@ erDiagram
 
 ## 💬 Business questions
 
-All five are dbt **views** in `marts`, with the question written at the top of each SQL file.
+Five dbt views in `marts`. Each SQL file starts with its question.
 
 | | View | Question |
 |---|---|---|
-| 1️⃣ | `q1_seismic_exposure_by_region` | Which regions are the most exposed to potentially damaging earthquakes (M ≥ 4)? |
-| 2️⃣ | `q2_drought_frequency_by_campaign` | How many drought months per region and agricultural campaign? Is it getting worse? |
-| 3️⃣ | `q3_source_coverage` | How complementary are USGS and EMSC, per magnitude class? |
-| 4️⃣ | `q4_combined_cat_risk_ranking` | Which regions combine seismic **and** drought exposure (priority for EVCAT and crop cover reviews)? |
-| 5️⃣ | `q5_usgs_revisions` | How often does USGS revise an event after publication (SCD2 history)? |
+| 1️⃣ | `q1_seismic_exposure_by_region` | Which regions are most exposed to M ≥ 4 quakes? |
+| 2️⃣ | `q2_drought_frequency_by_campaign` | How many drought months per region and campaign? |
+| 3️⃣ | `q3_source_coverage` | How complementary are USGS and EMSC? |
+| 4️⃣ | `q4_combined_cat_risk_ranking` | Which regions combine seismic **and** drought risk? |
+| 5️⃣ | `q5_usgs_revisions` | How often does USGS revise an event? |
 
-> 🌾 **Drought month** = a wet-season month (Oct → Apr) with **less than 50 %** of the region's normal rainfall for that calendar month: a simple, parametric-insurance-style trigger.
+> 🌾 **Drought month** = wet-season month (Oct → Apr) with < 50 % of the region's normal rain. A simple parametric trigger.
 
-**🔎 A few findings**
-- ⚠️ **Marrakech-Safi** holds the strongest event (M6.8, Al Haouz 2023), and **Tanger-Tétouan-Al Hoceïma** has the M6.3 Al Hoceïma 2004 quake.
-- 🏜️ **Dakhla-Oued Ed-Dahab** ranks #1 for drought (38 % of wet-season months are dry), while **Souss-Massa** and **Laâyoune** combine both risks.
+**🔎 Findings**
+- ⚠️ **Marrakech-Safi**: M6.8 (Al Haouz 2023). **Tanger-Tétouan-Al Hoceïma**: M6.3 (Al Hoceïma 2004).
+- 🏜️ **Dakhla-Oued Ed-Dahab** is #1 for drought (38 % dry months). **Souss-Massa** and **Laâyoune** combine both risks.
 
 ---
 
-## ✨ Engineering choices
+## ✨ Design choices
 
 <details open>
-<summary><b>🎛️ One config file for infra and code</b></summary>
+<summary><b>🎛️ One config file</b></summary>
 
-`collect/config/pipeline.yaml` is read by **Terraform** (`yamldecode`) and by the **Python** code.
-Adding a raw table only means editing the YAML: Terraform creates it with `for_each`, and no `.tf` change is needed.
+`collect/config/pipeline.yaml` is read by Terraform (`yamldecode`) and by Python.
+New raw table = YAML change only (`for_each`).
 </details>
 
 <details open>
-<summary><b>🔁 Idempotent & incremental collect</b></summary>
+<summary><b>🔁 Idempotent & incremental</b></summary>
 
-- USGS and EMSC use `updatedafter`. Open-Meteo has no revision timestamp, so it reloads the last 10 days.
-- Every run lands **one immutable file**. The load job then replaces the **day partition** (`table$YYYYMMDD`, `WRITE_TRUNCATE`) from all files of that day, so re-runs **never duplicate rows**.
+- USGS / EMSC: `updatedafter`. Open-Meteo: reload the last 10 days (no revision timestamp).
+- One immutable file per run. The load job rewrites the **day partition** (`table$YYYYMMDD`, `WRITE_TRUNCATE`) from all files of that day.
+- Re-running never duplicates.
 </details>
 
 <details open>
 <summary><b>🛡️ Robustness</b></summary>
 
-- Retry with backoff on HTTP 429/5xx (Open-Meteo)
-- FDSN `204 No Content` handled (EMSC)
-- A guard against API result caps (USGS 20,000)
-- A resumable, chunked GCS upload for big files
+Backoff on 429/5xx · FDSN `204` handled · guard on API result caps · resumable GCS upload.
 </details>
 
 <details open>
 <summary><b>🔐 Least privilege</b></summary>
 
-- Three dedicated service accounts: **build**, **collector** and **composer**.
-- Roles are granted on the **bucket / dataset / service itself** rather than project-wide.
-- The Cloud Run service is private: an anonymous call gets `403`.
+3 service accounts (build, collector, composer).
+Roles on the bucket / dataset / service, not on the project.
+Cloud Run is private: anonymous call = `403`.
 </details>
 
 <details open>
-<summary><b>🧪 Tests everywhere</b></summary>
+<summary><b>🧪 Tests</b></summary>
 
-- **21 pytest** unit tests with no network calls (`monkeypatch`), plus **ruff** lint
-- **dbt**: `unique` / `not_null` on every key, `relationships` from facts to dims, `accepted_values`, **2 singular tests**, and `source freshness` → **43/43 PASS**
+- 21 pytest unit tests, no network (`monkeypatch`). Ruff lint.
+- dbt: `unique` / `not_null` on keys, `relationships`, `accepted_values`, 2 singular tests, `source freshness`.
+- GitHub Actions on every push: ruff, pytest, `terraform fmt` + `validate`. No GCP access needed.
 </details>
 
 <details open>
-<summary><b>📦 dbt in its own virtualenv inside Airflow</b></summary>
+<summary><b>📦 dbt in its own venv</b></summary>
 
-This avoids any dependency conflict with Airflow, at the cost of about 1 min of `pip install` per task.
+Created inside each Airflow task. No dependency conflict with Airflow, about 1 min of install.
 </details>
 
 ---
@@ -243,27 +237,27 @@ This avoids any dependency conflict with Airflow, at the cost of about 1 min of 
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/dag_home.png" alt="Airflow home"/><br/>
-      <sub>🌀 <b>Airflow</b>: the DAG scheduled <code>@daily</code>, with no failed runs</sub>
+      <sub>🌀 <b>Airflow</b>: <code>@daily</code>, no failed run</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/google_storage.png" alt="GCS landing bucket"/><br/>
-      <sub>🪣 <b>Landing bucket</b>: one NDJSON file per run, with Hive-style partitions</sub>
+      <sub>🪣 <b>Landing bucket</b>: one NDJSON file per run</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/bigquery_datasets.png" alt="BigQuery datasets"/><br/>
-      <sub>🗄️ <b>BigQuery</b>: the raw → curated → snapshots → marts layers</sub>
+      <sub>🗄️ <b>BigQuery</b>: raw → curated → snapshots → marts</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/details_per_table.png" alt="Rows per table"/><br/>
-      <sub>📊 <b>Rows per table</b>, read from <code>__TABLES__</code> metadata (free query)</sub>
+      <sub>📊 <b>Rows per table</b> (<code>__TABLES__</code>)</sub>
     </td>
   </tr>
   <tr>
     <td align="center" colspan="2">
       <img src="docs/screenshots/datasets_resume.png" alt="Dataset summary" width="70%"/><br/>
-      <sub>✨ <b>Dataset summary</b>: tables, rows and size per layer</sub>
+      <sub>✨ <b>Summary per layer</b></sub>
     </td>
   </tr>
 </table>
@@ -272,23 +266,23 @@ This avoids any dependency conflict with Airflow, at the cost of about 1 min of 
 
 ## 🚀 Deploy & run
 
-**Prerequisites:** a GCP project with billing, `gcloud`, Terraform ≥ 1.5 and Python 3.11.
+Needs: a GCP project with billing, `gcloud`, Terraform ≥ 1.5, Python 3.11.
 
 ```bash
-# 1 · Configure: set gcp.project_id (and region if needed) in collect/config/pipeline.yaml
+# 1 · Set gcp.project_id in collect/config/pipeline.yaml
 gcloud auth login && gcloud auth application-default login
 
 # 2 · Python env + tests
 python -m venv .venv && .venv/Scripts/activate      # Windows
 pip install -r requirements-dev.txt && pytest
 
-# 3 · Infra without the service (the image must exist first)
+# 3 · Base infra (the image must exist before Cloud Run)
 cd terraform && terraform init
 terraform apply -target=google_project_service.apis \
   -target=google_artifact_registry_repository.ingestion \
   -target=google_service_account.build -target=google_project_iam_member.build
 
-# 4 · Build the ingestion image (tag = git SHA)
+# 4 · Build the image (tag = git SHA)
 cd .. && TAG=$(git rev-parse --short HEAD)
 gcloud builds submit collect --config=collect/cloudbuild.yaml --region=europe-west9 \
   --service-account=projects/<PROJECT>/serviceAccounts/mcr-build@<PROJECT>.iam.gserviceaccount.com \
@@ -298,33 +292,50 @@ gcloud builds submit collect --config=collect/cloudbuild.yaml --region=europe-we
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars   # set ingestion_image_tag
 cd terraform && terraform apply
 
-# 6 · One-off backfill from your machine (the Open-Meteo backfill exceeds the 10-min Cloud Run timeout)
+# 6 · One-off backfill, run locally (too long for the 10-min Cloud Run timeout)
 cd .. && PYTHONPATH=collect/src python -c "import usgs, emsc, open_meteo; [m.run() for m in (usgs, emsc, open_meteo)]"
 
-# 7 · Airflow UI → mcr_catastrophe_risk_pipeline → ▶ Trigger DAG (then it runs daily)
+# 7 · Airflow UI → mcr_catastrophe_risk_pipeline → ▶ Trigger DAG
 ```
 
-> 💡 **Windows / PowerShell:** quote arguments that contain `=` and a dot, e.g. `terraform destroy "-target=google_composer_environment.airflow"`.
+> 💡 PowerShell: quote args with `=` and a dot, e.g. `terraform destroy "-target=google_composer_environment.airflow"`.
+
+### 🧁 Run dbt locally
+
+```bash
+# Short path on purpose: Windows long-path limit with dbt dependencies
+python -m venv C:/dbtvenv && C:/dbtvenv/Scripts/pip install -r transformation/dbt/requirements.txt
+cd transformation/dbt
+export GCP_PROJECT_ID=<PROJECT> BQ_LOCATION=europe-west9
+dbt source freshness --profiles-dir . && dbt snapshot --profiles-dir . && dbt build --profiles-dir .
+```
+
+### ✋ Not in Terraform (and why)
+
+| Step | Why |
+|---|---|
+| Project creation + billing link | Terraform needs an existing project (bootstrap) |
+| Budget alert (10 $) | Needs billing-account permissions, set once in the console |
+| Image build (`gcloud builds submit`) | The image must exist before Cloud Run. Next step: build + deploy in CI |
 
 ---
 
 ## 🔐 Security & cost
 
-- 🔑 **No secret anywhere**: auth uses Application Default Credentials locally and service accounts in GCP. `.env`, `*.tfvars` and `*.tfstate` are git-ignored (`terraform.tfvars.example` is committed).
-- 💸 Everything **scales to zero except Cloud Composer, which is billed while idle**. After the demo, run:
-  `terraform destroy "-target=google_composer_environment.airflow"`. A later `terraform apply` recreates it identically.
-- 🔔 A **10 $ budget alert** watches the project.
+- 🔑 No secrets. ADC locally, service accounts in GCP. `.env`, `*.tfvars`, `*.tfstate` are git-ignored.
+- 💸 Everything scales to zero **except Composer** (billed while idle). I destroy it after each demo: `terraform destroy "-target=google_composer_environment.airflow"`.
+- 🔔 Budget alert at 10 $.
 
 ---
 
-## 🌷 Honest limitations
+## 🌷 Limitations
 
-- 📍 **Region assignment is approximate**: an earthquake is attached to the **nearest regional capital within 200 km**, which inflates *L'Oriental* with northern Algerian seismicity. *Next step: point-in-polygon with official region boundaries.*
-- 🌦️ **One weather point per region** (its capital) does not represent the whole region (e.g. coastal Agadir for Souss-Massa).
-- 📅 **Drought baseline = 2010 → today** (free API quota), which is short for a 30-year climate normal.
-- 🧾 **No insurance data** (policies, claims): rankings are **exposure proxies**, not losses.
-- 🕰️ **SCD2 history starts at the first snapshot**: `q5_usgs_revisions` fills up over the daily runs.
-- 🤖 The image tag is passed to Terraform by hand; a CI/CD pipeline (Cloud Build trigger or GitHub Actions) would automate build + deploy.
+- 📍 Quakes are attached to the **nearest regional capital (≤ 200 km)**. L'Oriental gets some Algerian events. Next step: point-in-polygon.
+- 🌦️ One weather point per region (its capital). Agadir is not the whole Souss-Massa.
+- 📅 Drought baseline starts in 2010 (free API quota). Short for a climate normal.
+- 🧾 No policy or claims data: rankings are exposure proxies, not losses.
+- 🕰️ SCD2 history starts at the first snapshot. `q5` fills up with daily runs.
+- 🤖 CI runs lint, unit tests and Terraform validation. Image build + deploy are still manual (next step: CD).
 
 ---
 
@@ -332,15 +343,16 @@ cd .. && PYTHONPATH=collect/src python -c "import usgs, emsc, open_meteo; [m.run
 
 ```
 🌸 morocco-catastrophe-risk-pipeline
-├── collect/                  PART 1 · ingestion service (Cloud Run)
-│   ├── config/pipeline.yaml    single source of config (Terraform + Python)
-│   ├── src/                    usgs.py · emsc.py · open_meteo.py · storage.py · loader.py · main.py
+├── collect/                  PART 1 · ingestion (Cloud Run)
+│   ├── config/pipeline.yaml    shared config (Terraform + Python)
+│   ├── src/                    usgs · emsc · open_meteo · storage · loader · main
 │   ├── tests/                  21 unit tests
 │   └── Dockerfile · cloudbuild.yaml
 ├── transformation/           PART 2
 │   ├── dags/                   Airflow DAG
-│   └── dbt/                    sources · curated · marts · business views · snapshots · tests · seeds
-├── terraform/                apis.tf · collect.tf · transformation.tf · variables.tf · outputs.tf
+│   └── dbt/                    curated · marts · business · snapshots · tests · seeds
+├── terraform/                apis · collect · transformation · variables · outputs
+├── .github/workflows/ci.yml  ruff · pytest · terraform fmt/validate
 └── docs/screenshots/
 ```
 

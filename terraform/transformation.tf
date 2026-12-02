@@ -95,7 +95,7 @@ locals {
     replace(google_composer_environment.airflow.config[0].dag_gcs_prefix, "gs://", ""),
     "/dags"
   )
-  dbt_dir   = "${path.module}/../transformation/dbt"
+  dbt_dir = "${path.module}/../transformation/dbt"
   dbt_files = setunion(
     fileset(local.dbt_dir, "{models,seeds,snapshots,tests,macros}/**"),
     ["dbt_project.yml", "profiles.yml"]
