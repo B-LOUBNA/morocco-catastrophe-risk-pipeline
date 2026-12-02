@@ -133,3 +133,12 @@ sources:
       - {code: guelmim_oued_noun, name: "Guelmim-Oued Noun", lat: 28.9870, lon: -10.0574}
       - {code: laayoune_sakia_el_hamra, name: "Laâyoune-Sakia El Hamra", lat: 27.1536, lon: -13.2033}
       - {code: dakhla_oued_ed_dahab, name: "Dakhla-Oued Ed-Dahab", lat: 23.6848, lon: -15.9580}
+assistant:
+  # ai_studio = free tier (API key in GEMINI_API_KEY) · vertex = billed to the GCP project
+  provider: "ai_studio"
+  model: "gemini-3.8-flash"
+  fallback_models:
+    - "gemini-3.5-flash"
+    - "gemini-3.6-flash"
+    - "gemini-3.5-flash-lite"
+  location: "global"  # used by vertex only

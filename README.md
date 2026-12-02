@@ -182,6 +182,40 @@ Five dbt views in `marts`. Each SQL file starts with its question.
 - ⚠️ **Marrakech-Safi**: M6.8 (Al Haouz 2023). **Tanger-Tétouan-Al Hoceïma**: M6.3 (Al Hoceïma 2004).
 - 🏜️ **Dakhla-Oued Ed-Dahab** is #1 for drought (38 % dry months). **Souss-Massa** and **Laâyoune** combine both risks.
 
+### 🌸 CatRisk Copilot (Streamlit)
+
+A small app on top of the marts (`app/streamlit_app.py`).
+
+- **Live KPIs** and a **Risk at a glance** tab (ranking + chart), read from the views.
+- **AI chat**: Gemini writes the SQL through two tools (`get_marts_schema`, `run_sql`). The SQL and data behind each answer are shown.
+- Guardrails: one `SELECT` at a time, `marts` only, 200 rows, 200 MB scan cap.
+- Model and provider live in `pipeline.yaml`, with fallback models. It runs on the Gemini free tier, so the chat can be busy (503) at peak hours.
+
+```bash
+pip install -r app/requirements.txt
+export GEMINI_API_KEY=<your AI Studio key>
+streamlit run app/streamlit_app.py
+```
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/copilot_home.png" alt="CatRisk Copilot home"/><br/>
+      <sub>🌸 <b>Home</b>: live KPIs from the marts</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/copilot_chat.png" alt="CatRisk Copilot answer"/><br/>
+      <sub>💬 <b>AI answer</b>: SQL written by Gemini, figures from BigQuery</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/screenshots/copilot_glance.png" alt="Risk at a glance" width="80%"/><br/>
+      <sub>🗺️ <b>Risk at a glance</b>: combined ranking (q4) and M4+ quakes by region (q1)</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## ✨ Design choices

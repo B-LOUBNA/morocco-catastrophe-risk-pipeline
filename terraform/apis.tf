@@ -9,6 +9,7 @@ locals {
     "iam.googleapis.com",                  # service accounts
     "cloudresourcemanager.googleapis.com", # project-level IAM bindings
     "composer.googleapis.com",             # Cloud Composer (Airflow)
+    "aiplatform.googleapis.com",           # Vertex AI (Gemini for the Streamlit assistant)  
   ]
 }
 
