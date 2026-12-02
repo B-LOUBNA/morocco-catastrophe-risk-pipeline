@@ -255,9 +255,13 @@ Created inside each Airflow task. No dependency conflict with Airflow, about 1 m
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
-      <img src="docs/screenshots/datasets_resume.png" alt="Dataset summary" width="70%"/><br/>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/datasets_resume.png" alt="Dataset summary"/><br/>
       <sub>✨ <b>Summary per layer</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/ci_github_actions.png" alt="GitHub Actions CI"/><br/>
+      <sub>✅ <b>CI</b>: ruff · pytest · terraform fmt/validate on every push</sub>
     </td>
   </tr>
 </table>
