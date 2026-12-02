@@ -88,3 +88,41 @@ resource "google_composer_environment" "airflow" {
     google_service_account_iam_member.composer_agent,
   ]
 }
+
+# --- Deploy the DAG, its config and the dbt project to the Composer bucket ---
+locals {
+  composer_bucket = trimsuffix(
+    replace(google_composer_environment.airflow.config[0].dag_gcs_prefix, "gs://", ""),
+    "/dags"
+  )
+  dbt_dir   = "${path.module}/../transformation/dbt"
+  dbt_files = setunion(
+    fileset(local.dbt_dir, "{models,seeds,snapshots,tests,macros}/**"),
+    ["dbt_project.yml", "profiles.yml"]
+  )
+}
+
+resource "google_storage_bucket_object" "dag" {
+  bucket  = local.composer_bucket
+  name    = "dags/mcr_pipeline_dag.py"
+  content = file("${path.module}/../transformation/dags/mcr_pipeline_dag.py")
+}
+
+resource "google_storage_bucket_object" "dag_config" {
+  bucket = local.composer_bucket
+  name   = "dags/mcr_pipeline_config.json"
+  content = jsonencode({
+    collector_url  = google_cloud_run_v2_service.collector.uri
+    gcp_project_id = local.project_id
+    bq_location    = local.bq_location
+    sources        = ["usgs", "emsc", "open_meteo"]
+  })
+}
+
+resource "google_storage_bucket_object" "dbt_project" {
+  for_each = local.dbt_files
+
+  bucket  = local.composer_bucket
+  name    = "data/dbt/${each.value}"
+  content = file("${local.dbt_dir}/${each.value}")
+}
