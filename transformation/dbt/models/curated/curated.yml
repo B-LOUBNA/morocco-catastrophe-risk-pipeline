@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: stg_usgs_events
+    description: "One row per USGS earthquake (latest revision)."
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: event_time
+        tests: [not_null]
+      - name: review_status
+        tests:
+          - accepted_values:
+              values: ["automatic", "reviewed", "deleted"]
+
+  - name: stg_emsc_events
+    description: "One row per EMSC earthquake (latest revision)."
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: event_time
+        tests: [not_null]
+
+  - name: stg_open_meteo_daily
+    description: "One row per region point per day (latest ingestion)."
+    tests:
+      - unique:
+          column_name: "point_code || '|' || cast(obs_date as string)"
+    columns:
+      - name: point_code
+        tests: [not_null]
+      - name: obs_date
+        tests: [not_null]

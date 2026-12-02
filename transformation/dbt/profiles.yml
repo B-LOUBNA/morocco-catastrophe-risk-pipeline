@@ -1,0 +1,12 @@
+# No secrets here: BigQuery auth uses the caller's identity (your ADC locally,
+# the Composer service account in Airflow). Values come from environment variables.
+mcr:
+  target: prod
+  outputs:
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      location: "{{ env_var('BQ_LOCATION') }}"
+      dataset: marts
+      threads: 4

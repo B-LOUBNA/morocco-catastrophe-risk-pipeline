@@ -1,0 +1,25 @@
+name: mcr
+version: "1.0.0"
+profile: mcr
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+models:
+  mcr:
+    curated:
+      +schema: curated
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table
+    business:
+      +schema: marts
+      +materialized: view
+      
+seeds:
+  mcr:
+    +schema: curated
